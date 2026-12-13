@@ -54,7 +54,6 @@
     for (let i = min; i <= max; i++) {
       fn(i, a, [], all);
     }
-    if (a.length == max) all.push(a);
     return all;
   };
 
@@ -105,7 +104,6 @@
   // Function that generates the select(s) with the available options. Needs to consider saved combos.
   const renderSelects = function() {
     populateCombosArray();
-    const options = [];
 
     for (let select of weight_selects) {
       while (select.options.length) {
@@ -115,9 +113,10 @@
       const unit = getRadio(unit_radios),
         bar = getRadio(bar_radios),
         saved_bars = document.querySelectorAll('#saved_combos .weight_combo .bar'),
-        saved_weights = document.querySelectorAll('#saved_combos .weight_combo .weight');
+        saved_weights = document.querySelectorAll('#saved_combos .weight_combo .weight'),
+        options = [];
 
-      all_combos.forEach(combo => options.push(new Option())); // I guess this can be merged with the next forEach somehow.
+      all_combos.forEach(() => options.push(new Option()));
 
       options.forEach((option, i) => {
         const combo = all_combos[i];
