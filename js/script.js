@@ -1,21 +1,21 @@
 (function() {
   'use strict';
 
-  // List of available weights (lacks fixed weight bars)
+  // Loose plates. count = number of plates of that size (each dumbbell uses two, one per side).
   const weights = [
-    { weight: 2.5, name: '2,5 kg' },
-    { weight: 1.5, name: '1,5 kg' },
-    { weight: 1.25, name: '1,25 kg' },
-    { weight: 1.0, name: '1 kg' },
-    { weight: 0.5, name: '0,5 kg' }
+    { weight: 2.5, name: '2,5 kg', count: 4 },
+    { weight: 1.5, name: '1,5 kg', count: 4 },
+    { weight: 1.25, name: '1,25 kg', count: 4 },
+    { weight: 1.0, name: '1 kg', count: 4 },
+    { weight: 0.5, name: '0,5 kg', count: 4 }
   ];
-  // List of bars
+  // Bars. count = number of handles of that type (each dumbbell uses one).
   const bars = [
-    { name: 'svart', weight: 1.6, fixed: false },
-    { name: 'silver', weight: 1.8, fixed: false },
-    { name: 'fast - 2 kg', weight: 2.0, fixed: true },
-    { name: 'fast - 3 kg', weight: 3.0, fixed: true },
-    { name: 'fast - 6 kg', weight: 6.0, fixed: true }
+    { name: 'svart', weight: 1.6, fixed: false, count: 2 },
+    { name: 'silver', weight: 1.8, fixed: false, count: 2 },
+    { name: 'fast - 2 kg', weight: 2.0, fixed: true, count: 2 },
+    { name: 'fast - 3 kg', weight: 3.0, fixed: true, count: 2 },
+    { name: 'fast - 6 kg', weight: 6.0, fixed: true, count: 2 }
   ];
 
   // Some useful elements and stuff
@@ -29,6 +29,7 @@
     all_radios = document.querySelectorAll('.switch input[type="radio"]'),
     bar_radios = document.querySelectorAll('.bar_switch'),
     unit_radios = document.querySelectorAll('.unit_switch'),
+    count_radios = document.querySelectorAll('.count_switch'),
     weight_selects = document.querySelectorAll('.weight_select'),
     unit_label = document.querySelector('#unit_label'),
     save_button = document.querySelector('#save_combo'),
@@ -85,10 +86,11 @@
       }
     });
 
+    // Sort by weight, and when two combos weigh the same, put the one with fewest plates first.
     function comparator(a, b) {
       if (a[0].total < b[0].total) return -1;
       if (a[0].total > b[0].total) return 1;
-      return 0;
+      return a.length - b.length;
     }
 
     all_combos = all_combos.sort(comparator);
@@ -101,7 +103,37 @@
     }
   };
 
-  // Function that generates the select(s) with the available options. Needs to consider saved combos.
+  // Number of dumbbells to build: 2 (a pair) or 1.
+  const getDumbbellCount = function() {
+    return Number(getRadio(count_radios)) || 1;
+  };
+
+  // How many handles and plates the saved combos already use.
+  const getUsage = function() {
+    const usage = { bars: {}, plates: {} };
+    document.querySelectorAll('#saved_combos .weight_combo').forEach(saved => {
+      const dumbbells = Number(saved.dataset.dumbbells || 1);
+      usage.bars[saved.dataset.bar] = (usage.bars[saved.dataset.bar] || 0) + dumbbells;
+      JSON.parse(saved.dataset.recipe || '[]').forEach(weight => {
+        usage.plates[weight] = (usage.plates[weight] || 0) + 2 * dumbbells;
+      });
+    });
+    return usage;
+  };
+
+  // Can this combo be built (dumbbells times) with what is left?
+  const isAvailable = function(combo, usage, dumbbells) {
+    const bar = bars.find(item => item.name === combo[0].bar);
+    if (!bar || (usage.bars[bar.name] || 0) + dumbbells > bar.count) return false;
+
+    return combo.slice(1).every(plate => {
+      const plate_data = weights.find(item => item.weight === plate.weight);
+      return plate_data && (usage.plates[String(plate.weight)] || 0) + 2 * dumbbells <= plate_data.count;
+    });
+  };
+
+  // Function that generates the select(s) with the available options. Combos that are taken stay listed but disabled,
+  // so it is clear that they exist but are used by a saved choice.
   const renderSelects = function() {
     populateCombosArray();
 
@@ -112,19 +144,17 @@
 
       const unit = getRadio(unit_radios),
         bar = getRadio(bar_radios),
-        saved_bars = document.querySelectorAll('#saved_combos .weight_combo .bar'),
-        saved_weights = document.querySelectorAll('#saved_combos .weight_combo .weight'),
-        options = [];
+        dumbbells = getDumbbellCount(),
+        usage = getUsage();
 
-      all_combos.forEach(() => options.push(new Option()));
+      let enabledCount = 0;
 
-      options.forEach((option, i) => {
-        const combo = all_combos[i];
+      all_combos.forEach((combo, i) => {
+        const option = new Option();
         option.dataset.kg = combo[0].total;
         option.dataset.lbs = (option.dataset.kg * 2.20462262).toFixed(1);
         option.dataset.bar = combo[0].bar;
         option.dataset.id = i;
-        //combo.shift() // Why did I remove the ”total object”?
         const recipe = [];
         for (let obj of combo) {
           if (obj.weight) {
@@ -139,34 +169,12 @@
           option.dataset.fixed = true;
         }
 
-        option.disabled = true;
-
-        if (option.dataset.bar == bar) {
-          option.disabled = false;
-        } else if (bar == 'alla') {
-          option.disabled = false;
-        }
-
-        saved_bars.forEach(saved_bar => {
-          if (option.dataset.bar == saved_bar.dataset.bar) {
-            option.disabled = true;
-          }
-        });
-
-        saved_weights.forEach(saved_weight => {
-          if (recipe.includes(saved_weight.dataset.weight)) {
-            option.disabled = true;
-          }
-        });
-
-        select.add(option);
-      });
-
-      let enabledCount = 0;
-      options.forEach(option => {
-        if (option.disabled == false) {
+        option.disabled = (bar != 'alla' && combo[0].bar != bar) || !isAvailable(combo, usage, dumbbells);
+        if (!option.disabled) {
           enabledCount += 1;
         }
+
+        select.add(option);
       });
 
       const preset = new Option('Välj önskad vikt i ' + unit, 0, true, true);
@@ -183,17 +191,97 @@
       preset.dataset.recipe = '["0"]';
       select.add(preset, select[0]);
     }
-    //changeLabel()
     custom_input.focus();
+  };
+
+  // --- Dumbbell symbol (SVG) ---
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  // Plate size in the symbol: [width, height]. Heights differ clearly so the stack is readable.
+  const PLATE_SIZES = {
+    '2.5': [7, 40],
+    '1.5': [6, 34],
+    '1.25': [6, 29],
+    '1': [5, 24],
+    '0.5': [4, 19]
+  };
+  // Fixed dumbbell heads: [width, height] per kg.
+  const FIXED_HEADS = {
+    '2': [11, 22],
+    '3': [13, 27],
+    '6': [17, 34]
+  };
+
+  const svgEl = function(name, attrs) {
+    const el = document.createElementNS(SVG_NS, name);
+    for (const key in attrs) {
+      el.setAttribute(key, attrs[key]);
+    }
+    return el;
+  };
+
+  // Draws one dumbbell, seen from the side. Largest plate innermost, sleeve length fixed so an empty sleeve shows.
+  const createDumbbellSymbol = function(bar_name, recipe, kg) {
+    const fixed = bar_name.startsWith('fast'),
+      height = 44,
+      mid = height / 2,
+      grip = 44,
+      collar = 3,
+      sleeve = 38,
+      gap = 1.5,
+      width = grip + 2 * (collar + sleeve) + 4,
+      center = width / 2;
+
+    const svg = svgEl('svg', {
+      viewBox: `0 0 ${width} ${height}`,
+      width: width,
+      height: height,
+      class: `dumbbell ${fixed ? 'fixed' : bar_name}`,
+      role: 'img'
+    });
+
+    if (fixed) {
+      const [head_w, head_h] = FIXED_HEADS[String(kg)] || FIXED_HEADS['2'],
+        inner = grip / 2 + 4;
+      svg.setAttribute('viewBox', `${center - inner - head_w - 2} 0 ${2 * (inner + head_w + 2)} ${height}`);
+      svg.setAttribute('width', 2 * (inner + head_w + 2));
+      svg.appendChild(svgEl('rect', { class: 'db-handle', x: center - inner, y: mid - 3, width: 2 * inner, height: 6, rx: 2 }));
+      [center - inner - head_w, center + inner].forEach(x => {
+        svg.appendChild(svgEl('rect', { class: 'db-head', x: x, y: mid - head_h / 2, width: head_w, height: head_h, rx: 3 }));
+      });
+      svg.setAttribute('aria-label', `Fast hantel, ${String(kg).replace('.', ',')} kg`);
+      return svg;
+    }
+
+    // Bar: grip plus sleeves, drawn as one rod, with an inner collar on each side.
+    svg.appendChild(svgEl('rect', { class: 'db-handle', x: 2, y: mid - 3, width: width - 4, height: 6, rx: 2 }));
+    [center - grip / 2 - collar, center + grip / 2].forEach(x => {
+      svg.appendChild(svgEl('rect', { class: 'db-collar', x: x, y: mid - 7, width: collar, height: 14, rx: 1 }));
+    });
+
+    const sorted = recipe.slice().sort((a, b) => Number(b) - Number(a));
+    [-1, 1].forEach(side => {
+      let offset = grip / 2 + collar + gap;
+      sorted.forEach(weight => {
+        const [w, h] = PLATE_SIZES[weight] || [5, 24],
+          x = side > 0 ? center + offset : center - offset - w;
+        svg.appendChild(svgEl('rect', { class: 'db-plate', x: x, y: mid - h / 2, width: w, height: h, rx: 1.5 }));
+        offset += w + gap;
+      });
+    });
+
+    const plates = sorted.length == 1 ? '1 skiva' : `${sorted.length} skivor`;
+    svg.setAttribute('aria-label', `Hantel ${bar_name}, ${plates} per sida: ${sorted.join(' + ').replace(/\./g, ',')} kg`);
+    return svg;
   };
 
   // Function to generate html for the selected option. Still handles the display of the total, for now.
   const createCombinationHtml = function(input) {
-    let total_lbs, total_kg, total_value, set_title;
+    let total_lbs, total_kg, set_title;
+    const dumbbells = getDumbbellCount();
     if (input.dataset.id != -1) {
       total_lbs = input.dataset.lbs;
       total_kg = input.dataset.kg;
-      total_value = document.createTextNode(`Total vikt: ${total_lbs.replace('.', ',')} lbs / ${total_kg.replace('.', ',')} kg`); // Tried toLocaleString('sv-SE'), but failed.
       set_title = document.createTextNode(`${total_lbs.replace('.', ',')} lbs / ${total_kg.replace('.', ',')} kg`);
     }
 
@@ -201,7 +289,8 @@
       bar_span = document.createElement('span'),
       bar_value = document.createTextNode(input.dataset.bar),
       set_span = document.createElement('span'),
-      set_title_wrapper = document.createElement('div');
+      set_title_wrapper = document.createElement('div'),
+      recipe = input.dataset.recipe && input.dataset.id != -1 ? JSON.parse(input.dataset.recipe) : [];
 
     while (total_div.firstChild) {
       total_div.firstChild.remove();
@@ -210,6 +299,9 @@
     // Add the bar element, unless the first option is chosen
     if (input.dataset.bar != '' && input.dataset.id != -1) {
       combo_wrapper.classList.add('weight_combo', 'border');
+      combo_wrapper.dataset.bar = input.dataset.bar;
+      combo_wrapper.dataset.recipe = JSON.stringify(recipe);
+      combo_wrapper.dataset.dumbbells = dumbbells;
       set_span.classList.add('set-title');
       set_span.appendChild(set_title);
       set_title_wrapper.classList.add('set-title-wrapper');
@@ -222,14 +314,14 @@
     }
 
     // Show the weights, if there is any
-    if (input.dataset.recipe && input.dataset.id != -1) {
+    if (recipe.length > 0) {
       document.querySelector('.input_wrapper h3').style.display = 'block';
 
-      for (let weight of JSON.parse(input.dataset.recipe)) {
+      for (let weight of recipe) {
         const separator_span = document.createElement('span'),
           separator_value = document.createTextNode(' + '),
           weight_span = document.createElement('span'),
-          weight_value = document.createTextNode(weight);
+          weight_value = document.createTextNode(weight.replace('.', ','));
 
         separator_span.appendChild(separator_value);
         separator_span.classList.add('separator');
@@ -241,12 +333,39 @@
       }
     }
 
+    // Dumbbell symbol, with a count when building a pair
+    if (input.dataset.id != -1) {
+      const symbol_wrapper = document.createElement('div');
+      symbol_wrapper.classList.add('dumbbell-wrapper');
+      symbol_wrapper.appendChild(createDumbbellSymbol(input.dataset.bar, recipe, Number(total_kg)));
+      if (dumbbells > 1) {
+        const count_span = document.createElement('span');
+        count_span.classList.add('dumbbell-count');
+        count_span.textContent = `× ${dumbbells}`;
+        symbol_wrapper.appendChild(count_span);
+      }
+      combo_wrapper.appendChild(symbol_wrapper);
+    }
+
     // If selected option has a weight, show the total
     if (!isNaN(parseFloat(total_kg))) {
-      total_div.appendChild(total_value);
+      const per_dumbbell = `${total_lbs.replace('.', ',')} lbs / ${total_kg.replace('.', ',')} kg`;
+      if (dumbbells > 1) {
+        const pair_lbs = (Number(total_lbs) * 2).toFixed(1).replace('.', ','),
+          pair_kg = String(Math.round(Number(total_kg) * 20) / 10).replace('.', ',');
+        total_div.append(`Vikt per hantel: ${per_dumbbell}`, document.createElement('br'), `Paret totalt: ${pair_lbs} lbs / ${pair_kg} kg`);
+      } else {
+        total_div.append(`Total vikt: ${per_dumbbell}`);
+      }
     }
 
     return combo_wrapper;
+  };
+
+  // Shows the combination for an option and enables saving.
+  const showOption = function(option) {
+    recipe_div.innerHTML = createCombinationHtml(option).outerHTML;
+    save_button.disabled = false;
   };
 
   // Re-renders selects when unit is changed
@@ -254,6 +373,15 @@
     radio.addEventListener('change', function() {
       renderSelects();
       changeLabel();
+    });
+  }
+
+  // Switching between pair and single clears the current result, since availability changes.
+  for (let radio of count_radios) {
+    radio.addEventListener('change', function() {
+      custom_input.value = '';
+      findClosest(null);
+      recipe_div.innerHTML = '<span class="dimmed">Välj önskad vikt</span>';
     });
   }
 
@@ -295,33 +423,16 @@
     if (id == 0) {
       save_button.disabled = true;
     } else {
-      recipe_div.innerHTML = createCombinationHtml(option).outerHTML;
-      save_button.disabled = false;
+      showOption(option);
     }
   });
 
   // Function for custom input.
   const findClosest = function(target) {
     if (target) {
-      let key = 0,
-        valid_options = [],
-        counts = [],
-        converted = 0,
-        unit = getRadio(unit_radios);
-
-      // Makes sure only valid options are used
-      for (const option of the_select.options) {
-        if (option.disabled == false) {
-          valid_options.push(option);
-          counts.push(parseFloat(option.dataset[unit]));
-        }
-      }
-
-      counts[0] = -100; // Replace the first string with a value that will not be matched.
-
-      const closest = counts.reduce(function(prev, curr) {
-        return Math.abs(curr - target) < Math.abs(prev - target) ? curr : prev; // Bug: If input is 10000000000000000 (16 zeros) or bigger, wrong results are returned. Workaround in place in input handler.
-      });
+      const unit = getRadio(unit_radios),
+        valid_options = Array.from(the_select.options).filter(option => option.dataset.id != -1 && !option.disabled);
+      let converted = 0;
 
       if (unit == 'lbs') {
         converted = (target * 0.45359237).toFixed(2).replace('.', ',') + ' kg';
@@ -330,24 +441,29 @@
       }
 
       input_div.innerText = target.toString().replace('.', ',') + ' ' + unit + ' ≈ ' + converted;
-      closest_div.innerText = 'Närmaste hantelvikt är: ' + closest.toString().replace('.', ',') + ' ' + unit;
 
-      for (let option of valid_options) {
-        if (option.dataset[unit] == closest) {
-          key = parseInt(option.dataset.id) + 1;
-        }
+      if (valid_options.length == 0) {
+        closest_div.innerText = 'Inga hantlar lediga';
+        recipe_div.innerHTML = '&nbsp;';
+        total_div.innerHTML = '&nbsp;';
+        save_button.disabled = true;
+        return;
       }
 
-      const option = the_select.options[key];
+      // Options are sorted by weight and then by fewest plates, so keeping the first match on ties prefers fewer plates.
+      const closest_option = valid_options.reduce(function(prev, curr) {
+        return Math.abs(curr.dataset[unit] - target) < Math.abs(prev.dataset[unit] - target) ? curr : prev;
+      });
 
-      recipe_div.innerHTML = createCombinationHtml(option).outerHTML;
-      save_button.disabled = false;
+      closest_div.innerText = 'Närmaste hantelvikt är: ' + closest_option.dataset[unit].replace('.', ',') + ' ' + unit;
+
+      showOption(closest_option);
     } else {
       // Clear all previous results if input is invalid
       input_div.innerHTML = '&nbsp;';
       closest_div.innerHTML = '&nbsp;';
-      document.querySelector('#weight_combo_all').innerHTML = '&nbsp;';
-      document.querySelector('#total').innerHTML = '&nbsp;';
+      recipe_div.innerHTML = '&nbsp;';
+      total_div.innerHTML = '&nbsp;';
       save_button.disabled = true;
     }
   };
@@ -358,7 +474,7 @@
     if (!isNaN(parseFloat(evt.currentTarget.value))) {
       let target = evt.currentTarget.value;
 
-      // Workaround for bug in findClosest.
+      // Keep absurd input from producing absurd output.
       if (target > 100) {
         target = 100;
       }
@@ -379,12 +495,13 @@
 
       unit_radio_lbs.checked = true;
       changeLabel();
+      renderSelects();
       custom_input.value = reference_weight;
       custom_input.dispatchEvent(input_event);
     });
   }
 
-  // Save current combo and disable conflictiong options.
+  // Save current combo and disable conflicting options.
   document.querySelector('#save_combo').addEventListener('click', function(evt) {
     const current_combo = document.querySelector('#weight_combo_all .weight_combo.border');
 
