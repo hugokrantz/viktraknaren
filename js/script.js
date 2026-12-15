@@ -290,6 +290,7 @@
       bar_value = document.createTextNode(input.dataset.bar),
       set_span = document.createElement('span'),
       set_title_wrapper = document.createElement('div'),
+      recipe_line = document.createElement('div'),
       recipe = input.dataset.recipe && input.dataset.id != -1 ? JSON.parse(input.dataset.recipe) : [];
 
     while (total_div.firstChild) {
@@ -310,13 +311,13 @@
       bar_span.appendChild(bar_value);
       bar_span.classList.add('bar', input.dataset.bar.replace(/\s-.*/, ''), input.dataset.bar.replace(/.*\s-\s|\s/g, ''));
       bar_span.dataset.bar = input.dataset.bar;
-      combo_wrapper.appendChild(bar_span);
+      recipe_line.classList.add('recipe-line');
+      recipe_line.appendChild(bar_span);
+      combo_wrapper.appendChild(recipe_line);
     }
 
     // Show the weights, if there is any
     if (recipe.length > 0) {
-      document.querySelector('.input_wrapper h3').style.display = 'block';
-
       for (let weight of recipe) {
         const separator_span = document.createElement('span'),
           separator_value = document.createTextNode(' + '),
@@ -325,11 +326,11 @@
 
         separator_span.appendChild(separator_value);
         separator_span.classList.add('separator');
-        combo_wrapper.appendChild(separator_span);
+        recipe_line.appendChild(separator_span);
         weight_span.appendChild(weight_value);
         weight_span.classList.add('weight');
         weight_span.dataset.weight = weight;
-        combo_wrapper.appendChild(weight_span);
+        recipe_line.appendChild(weight_span);
       }
     }
 
@@ -362,6 +363,16 @@
     return combo_wrapper;
   };
 
+  // Empty result: a placeholder box the same size as a combination, so nothing below moves.
+  const showEmpty = function(text) {
+    recipe_div.innerHTML = '';
+    const placeholder = document.createElement('div');
+    placeholder.classList.add('empty-state');
+    placeholder.textContent = text || 'Välj önskad vikt';
+    recipe_div.appendChild(placeholder);
+    total_div.innerHTML = '&nbsp;';
+  };
+
   // Shows the combination for an option and enables saving.
   const showOption = function(option) {
     recipe_div.innerHTML = createCombinationHtml(option).outerHTML;
@@ -381,7 +392,6 @@
     radio.addEventListener('change', function() {
       custom_input.value = '';
       findClosest(null);
-      recipe_div.innerHTML = '<span class="dimmed">Välj önskad vikt</span>';
     });
   }
 
@@ -444,8 +454,7 @@
 
       if (valid_options.length == 0) {
         closest_div.innerText = 'Inga hantlar lediga';
-        recipe_div.innerHTML = '&nbsp;';
-        total_div.innerHTML = '&nbsp;';
+        showEmpty('Inga hantlar lediga');
         save_button.disabled = true;
         return;
       }
@@ -462,8 +471,7 @@
       // Clear all previous results if input is invalid
       input_div.innerHTML = '&nbsp;';
       closest_div.innerHTML = '&nbsp;';
-      recipe_div.innerHTML = '&nbsp;';
-      total_div.innerHTML = '&nbsp;';
+      showEmpty();
       save_button.disabled = true;
     }
   };
@@ -510,7 +518,6 @@
       document.querySelector('#saved_combos').appendChild(current_combo);
       custom_input.value = '';
       handleInput(evt);
-      document.querySelector('.input_wrapper h3').style.display = 'none';
       save_button.disabled = true;
       renderSelects();
     }
@@ -530,5 +537,6 @@
 
   renderSelects();
   changeLabel();
+  showEmpty();
   custom_input.focus();
 })();

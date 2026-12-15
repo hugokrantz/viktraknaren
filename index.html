@@ -48,25 +48,25 @@
 
         <section class="container js">
             <div class="input_wrapper">
-                <label for="all_bars" class="hidden">Alla</label>
+                <label for="all_bars" class="visually-hidden">Alla</label>
                 <select id="all_bars" name="all_bars" class="weight_select" data-data="all_bars_data">
                     <option value="">Välj önskad vikt</option>
                 </select>
 
-                <h4>eller mata in vikt</h4>
+                <label for="custom_input" class="or-label">eller mata in vikt</label>
                 <div class="custom_wrapper">
-                    <input type="number" step="0.5" min="2" max="50" placeholder="Mata in önskad vikt" name="custom"
-                           id="custom_input" class="weight_input">
-                    <div id="unit_label" class="unit_label"></div>
+                    <div class="input_field">
+                        <input type="number" step="0.5" min="2" max="50" placeholder="Mata in önskad vikt" name="custom"
+                               id="custom_input" class="weight_input">
+                        <span id="unit_label" class="unit_label" aria-hidden="true"></span>
+                    </div>
                     <div id="input_feedback" class="input_feedback">&nbsp;</div>
                     <div id="closest" class="closest">&nbsp;</div>
                 </div>
 
                 <h3>Använd denna kombination:</h3>
-                <div id="weight_combo_all" aria-live="polite">
-                    <span class="dimmed">Välj önskad vikt</span>
-                </div>
-                <div id="total" aria-live="polite"></div>
+                <div id="weight_combo_all" aria-live="polite"></div>
+                <div id="total" aria-live="polite">&nbsp;</div>
             </div>
             <button id="save_combo" class="btn" disabled>Spara kombination</button>
         </section>
@@ -78,12 +78,12 @@
 
         <section class="container reference_sheet">
             <h4>Lathund</h4>
-            <p class="reference" data-lbs="4">4 <span class="unit">lbs</span> = 1,81 <span class="unit">kg</span></p>
-            <p class="reference" data-lbs="5">5 <span class="unit">lbs</span> = 2,27 <span class="unit">kg</span></p>
-            <p class="reference" data-lbs="8">8 <span class="unit">lbs</span> = 3,63 <span class="unit">kg</span></p>
-            <p class="reference" data-lbs="10">10 <span class="unit">lbs</span> = 4,54 <span class="unit">kg</span></p>
-            <p class="reference" data-lbs="15">15 <span class="unit">lbs</span> = 6,80 <span class="unit">kg</span></p>
-            <p class="reference" data-lbs="20">20 <span class="unit">lbs</span> = 9,07 <span class="unit">kg</span></p>
+            <button type="button" class="reference" data-lbs="4">4 <span class="unit">lbs</span> = 1,81 <span class="unit">kg</span></button>
+            <button type="button" class="reference" data-lbs="5">5 <span class="unit">lbs</span> = 2,27 <span class="unit">kg</span></button>
+            <button type="button" class="reference" data-lbs="8">8 <span class="unit">lbs</span> = 3,63 <span class="unit">kg</span></button>
+            <button type="button" class="reference" data-lbs="10">10 <span class="unit">lbs</span> = 4,54 <span class="unit">kg</span></button>
+            <button type="button" class="reference" data-lbs="15">15 <span class="unit">lbs</span> = 6,80 <span class="unit">kg</span></button>
+            <button type="button" class="reference" data-lbs="20">20 <span class="unit">lbs</span> = 9,07 <span class="unit">kg</span></button>
         </section>
     </main>
 
