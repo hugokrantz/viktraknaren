@@ -36,6 +36,16 @@
             </form>
         </section>
 
+        <section class="container switch count-switch">
+            <h3>Bygg</h3>
+            <form name="switch_form_count" class="switch-field">
+                <input type="radio" id="count-radio-one" name="count_switch" class="count_switch" value="2" checked />
+                <label for="count-radio-one">par</label>
+                <input type="radio" id="count-radio-two" name="count_switch" class="count_switch" value="1" />
+                <label for="count-radio-two">en hantel</label>
+            </form>
+        </section>
+
         <section class="container js">
             <div class="input_wrapper">
                 <label for="all_bars" class="hidden">Alla</label>
@@ -53,10 +63,10 @@
                 </div>
 
                 <h3>Använd denna kombination:</h3>
-                <div id="weight_combo_all">
+                <div id="weight_combo_all" aria-live="polite">
                     <span class="dimmed">Välj önskad vikt</span>
                 </div>
-                <div id="total"></div>
+                <div id="total" aria-live="polite"></div>
             </div>
             <button id="save_combo" class="btn" disabled>Spara kombination</button>
         </section>
