@@ -35,65 +35,54 @@
     save_button = document.querySelector('#save_combo'),
     reset_button = document.querySelector('#reset');
 
-  // Function from https://github.com/jgallen23/combinations/blob/master/index.js
-  const getWeightCombos = function(a, max, min) {
-    min = min || 1;
-    max = max < a.length ? max : a.length;
-    const fn = function(n, src, got, all) {
-      if (n == 0) {
-        if (got.length > 0) {
-          all[all.length] = got;
+  // Most plates that fit on one side of a bar.
+  const MAX_PLATES_PER_SIDE = 5;
+
+  // Every way to load one side of a bar: 0, 1 or 2 plates of each size (as many as the inventory allows for one
+  // dumbbell), 1 to MAX_PLATES_PER_SIDE plates in all. A side is a list of plate weights, heaviest first.
+  const getSideLoads = function() {
+    const loads = [];
+    const build = function(index, load) {
+      if (index == weights.length) {
+        if (load.length > 0) {
+          loads.push(load);
         }
         return;
       }
-      for (let j = 0; j < src.length; j++) {
-        fn(n - 1, src.slice(j + 1), got.concat([src[j]]), all);
+      const plate = weights[index],
+        max_per_side = Math.floor(plate.count / 2);
+      for (let n = 0; n <= max_per_side && load.length + n <= MAX_PLATES_PER_SIDE; n++) {
+        build(index + 1, load.concat(Array(n).fill(plate.weight)));
       }
-      return;
     };
-    const all = [];
-    for (let i = min; i <= max; i++) {
-      fn(i, a, [], all);
-    }
-    return all;
+    build(0, []);
+    return loads;
   };
 
+  // All dumbbells that can be built: { bar, total (kg), fixed, plates (one side) }.
   let all_combos = [];
 
-  // New version handling all bars listed in in-data
   const populateCombosArray = function() {
+    const loads = getSideLoads();
     all_combos = [];
 
-    const weight_combos = getWeightCombos(weights, 5);
-
-    for (let row of weight_combos) {
-      const combo_sum = row.reduce((a, b) => a + b.weight, 0) * 2;
-      row.unshift({ total: combo_sum });
-    }
     bars.forEach(bar => {
-      if (!bar.fixed) {
-        const weight_combos_copy = JSON.parse(JSON.stringify(weight_combos));
-        weight_combos_copy.forEach(combo => {
-          combo[0].bar = bar.name;
-          combo[0].total += bar.weight;
-          all_combos.push(combo);
-        });
+      if (bar.fixed) {
+        all_combos.push({ bar: bar.name, total: bar.weight, fixed: true, plates: [] });
       } else {
-        const fixed_bar = [];
-        const fixed_bar_data = { total: bar.weight, bar: bar.name, fixed: true };
-        fixed_bar.push(fixed_bar_data);
-        all_combos.push(fixed_bar);
+        loads.forEach(load => {
+          const total = bar.weight + 2 * load.reduce((sum, weight) => sum + weight, 0);
+          all_combos.push({ bar: bar.name, total: Math.round(total * 100) / 100, fixed: false, plates: load });
+        });
       }
     });
 
-    // Sort by weight, and when two combos weigh the same, put the one with fewest plates first.
-    function comparator(a, b) {
-      if (a[0].total < b[0].total) return -1;
-      if (a[0].total > b[0].total) return 1;
-      return a.length - b.length;
-    }
-
-    all_combos = all_combos.sort(comparator);
+    // Sort by weight. On equal weight: fewest plates first, then the one with the heaviest plate.
+    all_combos.sort((a, b) =>
+      a.total - b.total ||
+      a.plates.length - b.plates.length ||
+      (b.plates[0] || 0) - (a.plates[0] || 0)
+    );
   };
 
   // One function for all radios
@@ -121,19 +110,27 @@
     return usage;
   };
 
-  // Can this combo be built (dumbbells times) with what is left?
-  const isAvailable = function(combo, usage, dumbbells) {
-    const bar = bars.find(item => item.name === combo[0].bar);
+  const NO_USAGE = { bars: {}, plates: {} };
+
+  // Can this combo be built (dumbbells times) with what is left after usage?
+  const canBuild = function(combo, usage, dumbbells) {
+    const bar = bars.find(item => item.name === combo.bar);
     if (!bar || (usage.bars[bar.name] || 0) + dumbbells > bar.count) return false;
 
-    return combo.slice(1).every(plate => {
-      const plate_data = weights.find(item => item.weight === plate.weight);
-      return plate_data && (usage.plates[String(plate.weight)] || 0) + 2 * dumbbells <= plate_data.count;
+    const per_side = {};
+    combo.plates.forEach(weight => {
+      per_side[weight] = (per_side[weight] || 0) + 1;
+    });
+
+    return Object.keys(per_side).every(weight => {
+      const plate_data = weights.find(item => String(item.weight) === weight);
+      return plate_data && (usage.plates[weight] || 0) + 2 * per_side[weight] * dumbbells <= plate_data.count;
     });
   };
 
-  // Function that generates the select(s) with the available options. Combos that are taken stay listed but disabled,
-  // so it is clear that they exist but are used by a saved choice.
+  // Function that generates the select(s). One row per bar and weight: the variant with fewest plates that can
+  // still be built. Rows that are taken by saved combos stay listed but disabled, so it is clear that they exist
+  // but are used by a saved choice. Combos that need more plates than a pair can get are left out in pair mode.
   const renderSelects = function() {
     populateCombosArray();
 
@@ -145,31 +142,42 @@
       const unit = getRadio(unit_radios),
         bar = getRadio(bar_radios),
         dumbbells = getDumbbellCount(),
-        usage = getUsage();
+        usage = getUsage(),
+        rows = new Map();
 
-      let enabledCount = 0;
+      all_combos.forEach(combo => {
+        if (!canBuild(combo, NO_USAGE, dumbbells)) return;
 
-      all_combos.forEach((combo, i) => {
-        const option = new Option();
-        option.dataset.kg = combo[0].total;
-        option.dataset.lbs = (option.dataset.kg * 2.20462262).toFixed(1);
-        option.dataset.bar = combo[0].bar;
-        option.dataset.id = i;
-        const recipe = [];
-        for (let obj of combo) {
-          if (obj.weight) {
-            recipe.push(obj.weight.toString());
-          }
+        const key = combo.bar + '|' + combo.total,
+          free = canBuild(combo, usage, dumbbells),
+          row = rows.get(key);
+
+        if (!row || (free && !row.free)) {
+          rows.set(key, { combo, free });
         }
+      });
+
+      let enabledCount = 0,
+        i = 0;
+
+      rows.forEach(({ combo, free }) => {
+        const option = new Option(),
+          recipe = combo.plates.map(String);
+        option.dataset.kg = combo.total;
+        option.dataset.lbs = (combo.total * 2.20462262).toFixed(1);
+        option.dataset.bar = combo.bar;
+        option.dataset.id = i;
+        i += 1;
+
         if (recipe.length > 0) {
           option.dataset.recipe = JSON.stringify(recipe);
-          option.text = (option.dataset[unit] + ' ' + unit + ' (' + option.dataset.bar + ' + ' + recipe.join(' + ') + ')').replace(/\./g, ',');
+          option.text = (option.dataset[unit] + ' ' + unit + ' (' + combo.bar + ' + ' + recipe.join(' + ') + ')').replace(/\./g, ',');
         } else {
-          option.text = (option.dataset[unit] + ' ' + unit + ' (' + option.dataset.bar + ')').replace(/\./g, ',');
+          option.text = (option.dataset[unit] + ' ' + unit + ' (' + combo.bar + ')').replace(/\./g, ',');
           option.dataset.fixed = true;
         }
 
-        option.disabled = (bar != 'alla' && combo[0].bar != bar) || !isAvailable(combo, usage, dumbbells);
+        option.disabled = (bar != 'alla' && combo.bar != bar) || !free;
         if (!option.disabled) {
           enabledCount += 1;
         }
@@ -227,7 +235,7 @@
       mid = height / 2,
       grip = 44,
       collar = 3,
-      sleeve = 38,
+      sleeve = 44,
       gap = 1.5,
       width = grip + 2 * (collar + sleeve) + 4,
       center = width / 2;
