@@ -395,6 +395,37 @@
     });
   }
 
+  // Remember the chosen unit between visits. Storage can be unavailable (private mode), so failures are ignored.
+  const UNIT_STORAGE_KEY = 'viktraknaren.unit';
+
+  const saveUnit = function(unit) {
+    try {
+      localStorage.setItem(UNIT_STORAGE_KEY, unit);
+    } catch (e) {
+      // Nothing to do: the page just starts in lbs next time.
+    }
+  };
+
+  const restoreUnit = function() {
+    let unit = null;
+    try {
+      unit = localStorage.getItem(UNIT_STORAGE_KEY);
+    } catch (e) {
+      return;
+    }
+    for (let radio of unit_radios) {
+      if (radio.value === unit) {
+        radio.checked = true;
+      }
+    }
+  };
+
+  for (let radio of unit_radios) {
+    radio.addEventListener('change', function() {
+      saveUnit(getRadio(unit_radios));
+    });
+  }
+
   // Switching between pair and single clears the current result, since availability changes.
   for (let radio of count_radios) {
     radio.addEventListener('change', function() {
@@ -510,6 +541,7 @@
         input_event = new Event('input');
 
       unit_radio_lbs.checked = true;
+      saveUnit('lbs');
       changeLabel();
       renderSelects();
       custom_input.value = reference_weight;
@@ -543,6 +575,7 @@
     renderSelects();
   });
 
+  restoreUnit();
   renderSelects();
   changeLabel();
   showEmpty();
